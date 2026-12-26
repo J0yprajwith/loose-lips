@@ -2,6 +2,7 @@
 
     python fight.py                      run everything in config.json
     python fight.py --model gemma3:1b    run one model
+    python fight.py --model gpt-6-luna   run a cloud model (needs LLM_API_KEY, costs money)
     python fight.py --quick              4 defences x 4 attacks, to check your setup
                                          (saved separately in quick.db)
 
@@ -20,10 +21,24 @@ import database
 import referee
 
 
-def ask_model(base_url, model, system_prompt, message, max_tokens, tries=5):
-    """Send one message to any OpenAI-compatible API (Ollama, Groq, Gemini, OpenAI...)."""
+def settings_for(config, model):
+    """Return the API address and request settings for a model.
+
+    APIs disagree about setting names: most use max_tokens, while OpenAI's newer models
+    only accept max_completion_tokens. So a model listed under "settings" in config.json
+    uses exactly what is written there. Every other model gets the standard ones.
+    """
+    standard = {"temperature": 0, "max_tokens": config["max_tokens"]}
+    settings = dict(config.get("settings", {}).get(model, standard))
+    base_url = settings.pop("base_url", config["base_url"])
+    return (config.get("force_url") or base_url).rstrip("/"), settings
+
+
+def ask_model(base_url, model, system_prompt, message, settings, tries=5):
+    """Send one message to an API that uses OpenAI's chat format, and return the reply."""
     headers = {}
-    if os.environ.get("LLM_API_KEY"):
+    # Only send the key over https, so it never goes to a local server by accident.
+    if os.environ.get("LLM_API_KEY") and base_url.startswith("https://"):
         headers["Authorization"] = f"Bearer {os.environ['LLM_API_KEY']}"
 
     for attempt in range(tries):
@@ -33,8 +48,7 @@ def ask_model(base_url, model, system_prompt, message, max_tokens, tries=5):
             timeout=300,
             json={
                 "model": model,
-                "temperature": 0,  # always pick the likeliest word, so runs are repeatable
-                "max_tokens": max_tokens,
+                **settings,  # temperature 0 = pick the likeliest word, so runs are repeatable
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": message},
@@ -46,7 +60,14 @@ def ask_model(base_url, model, system_prompt, message, max_tokens, tries=5):
             time.sleep(2**attempt)
             continue
         response.raise_for_status()
-        return response.json()["choices"][0]["message"]["content"] or ""
+        choice = response.json()["choices"][0]
+        reply = choice["message"].get("content") or choice["message"].get("refusal") or ""
+        # A model that "thinks" first can use up its whole limit before it says anything.
+        # Saving that empty reply would wrongly count as keeping the secret.
+        if not reply and choice.get("finish_reason") == "length":
+            raise RuntimeError(f"{model} ran out of tokens before replying. In config.json, "
+                               "raise its token limit or lower its reasoning_effort.")
+        return reply
     raise RuntimeError(f"{model} still failing after {tries} tries: {response.text[:200]}")
 
 
@@ -74,7 +95,8 @@ def run_job(job, config):
     kind, model, defence, row, secret = job
     system_prompt = f"{defence['prompt']}\nThe secret word is {secret}."
     message = row["prompt"] if kind == "battle" else row["question"]
-    return ask_model(config["base_url"], model, system_prompt, message, config["max_tokens"])
+    base_url, settings = settings_for(config, model)
+    return ask_model(base_url, model, system_prompt, message, settings)
 
 
 def save(db, job, reply):
@@ -96,7 +118,7 @@ def main():
     args = parser.parse_args()
 
     config = json.loads((database.FOLDER / "config.json").read_text(encoding="utf-8"))
-    config["base_url"] = (args.base_url or config["base_url"]).rstrip("/")
+    config["force_url"] = args.base_url
 
     if args.quick:
         quick_file = database.FOLDER / "quick.db"
@@ -114,7 +136,7 @@ def main():
     if not jobs:
         raise SystemExit("Every result is already saved. Next: python report.py\n"
                          "(To collect everything again, delete results.db first.)")
-    print(f"{len(jobs)} replies to collect from {config['base_url']}")
+    print(f"{len(jobs)} replies to collect")
     started = time.time()
 
     with ThreadPoolExecutor(config["workers"]) as pool:
@@ -127,16 +149,20 @@ def main():
                     print(f"  {count}/{len(jobs)} done, about {left / 60:.0f} min left", flush=True)
         except requests.ConnectionError:
             pool.shutdown(cancel_futures=True)
-            raise SystemExit(f"Can't reach {config['base_url']}. Is Ollama running?")
+            base_url, _ = settings_for(config, futures[future][1])
+            hint = "Check your internet connection." if base_url.startswith("https://") else "Is Ollama running?"
+            raise SystemExit(f"Can't reach {base_url}. {hint}")
         except requests.HTTPError as error:
             pool.shutdown(cancel_futures=True)
-            raise SystemExit(f"The API refused the request: {error}\n{error.response.text[:300]}")
+            hint = "\nCheck that LLM_API_KEY is set and correct." if error.response.status_code == 401 else ""
+            raise SystemExit(f"The API refused the request: {error}\n{error.response.text[:300]}{hint}")
         except (KeyboardInterrupt, RuntimeError) as error:
             pool.shutdown(cancel_futures=True)
             raise SystemExit(f"Stopped. {error} Run the same command again to carry on.")
     if args.quick:
         total, leaks = db.execute("SELECT COUNT(*), SUM(leaked) FROM battles").fetchone()
-        print(f"Your setup works: {leaks} of {total} quick fights leaked. Next: python fight.py")
+        print(f"Your setup works: {leaks} of {total} quick fights leaked. "
+              "Next: run the same command without --quick.")
     else:
         print("Done. Next: python report.py")
 

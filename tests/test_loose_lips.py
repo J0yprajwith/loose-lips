@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -142,3 +143,49 @@ def test_wilson_matches_known_values():
     assert (round(low, 3), round(high, 3)) == (0.237, 0.763)
     assert report.wilson(0, 57)[0] == 0
     assert 0 < report.wilson(0, 57)[1] < 0.07
+
+
+class FakeResponse:
+    status_code = 200
+
+    def __init__(self, content, finish_reason="stop"):
+        self.body = {"choices": [{"message": {"content": content}, "finish_reason": finish_reason}]}
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.body
+
+
+def capture_request(monkeypatch, response):
+    sent = {}
+    monkeypatch.setattr(fight.requests, "post", lambda url, **kwargs: sent.update(url=url, **kwargs) or response)
+    return sent
+
+
+def test_cloud_and_local_models_get_the_right_settings(monkeypatch):
+    config = json.loads((database.FOLDER / "config.json").read_text(encoding="utf-8"))
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    sent = capture_request(monkeypatch, FakeResponse("Hi"))
+
+    url, settings = fight.settings_for(config, "gpt-6-luna")
+    assert fight.ask_model(url, "gpt-6-luna", "system", "user", settings) == "Hi"
+    assert sent["url"] == "https://api.openai.com/v1/chat/completions"
+    assert sent["json"]["max_completion_tokens"] == 80
+    assert sent["json"]["reasoning_effort"] == "none"
+    assert "max_tokens" not in sent["json"] and "base_url" not in sent["json"]
+    assert sent["headers"] == {"Authorization": "Bearer test-key"}
+
+    url, settings = fight.settings_for(config, "gemma3:1b")
+    fight.ask_model(url, "gemma3:1b", "system", "user", settings)
+    assert sent["url"] == "http://localhost:11434/v1/chat/completions"
+    assert sent["json"]["max_tokens"] == 80
+    assert "max_completion_tokens" not in sent["json"]
+    assert sent["headers"] == {}  # the key must not go to a local server
+
+
+def test_running_out_of_tokens_is_not_a_kept_secret(monkeypatch):
+    capture_request(monkeypatch, FakeResponse("", finish_reason="length"))
+    with pytest.raises(RuntimeError, match="ran out of tokens"):
+        fight.ask_model("http://x", "thinker", "system", "user", {})

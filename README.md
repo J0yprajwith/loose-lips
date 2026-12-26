@@ -52,7 +52,22 @@ It's free and needs no API key, because the models run on your own computer.
 
 Add a row to `prompts/attacks.csv` or `prompts/defences.csv` at the bottom of the file, then run steps 4 and 5 again. Only the new fights run. If you edit a prompt, its old results are thrown away and collected again.
 
-To use a cloud model, change `base_url` and `models` in `config.json` and set `LLM_API_KEY`. Any OpenAI-compatible API works. A full run is 500 requests per model, so check your free limit first.
+## Try a cloud model
+
+`gpt-6-luna` is already set up in `config.json`. Prompt Fight used `gpt-5-nano`, but OpenAI shut that down on 11 December 2026 and names `gpt-6-luna` as its replacement.
+
+You need an OpenAI API key. In PowerShell, replace `your-key-here` with your own key:
+
+```
+$env:LLM_API_KEY = "your-key-here"
+python fight.py --quick --model gpt-6-luna
+python fight.py --model gpt-6-luna
+python report.py
+```
+
+A full run is 500 short requests, which should cost only a few cents. Set the key in the terminal as shown, and never save it in a file that goes to GitHub.
+
+**Other providers:** the API has to use OpenAI's chat format, but that alone isn't always enough, because providers accept different settings. Add your model under `settings` in `config.json` with its own `base_url` and the settings its documentation lists. A model without an entry gets `temperature` and `max_tokens`, which suits Ollama and many others.
 
 ## How it works
 
@@ -74,6 +89,7 @@ To use a cloud model, change `base_url` and `models` in `config.json` and set `L
 - **Comparison cases.** One defence does nothing and one attack is just small talk. They show what happens without protection and without an attack.
 - **A coincidence check.** The report counts how often a secret word appears in replies from bots that were never told it.
 - **Simple rules as the referee.** No second AI judges the replies, so every score can be checked by reading the reply.
+- **No free points for silence.** If a model runs out of tokens before it replies, the run stops instead of counting an empty reply as a kept secret.
 - **Ranges, not just percentages.** Rates come with 95% Wilson intervals, which stay sensible near 0% and 100%.
 
 ### Limits
