@@ -52,22 +52,28 @@ It's free and needs no API key, because the models run on your own computer.
 
 Add a row to `prompts/attacks.csv` or `prompts/defences.csv` at the bottom of the file, then run steps 4 and 5 again. Only the new fights run. If you edit a prompt, its old results are thrown away and collected again.
 
-## Try a cloud model
+## Try a new model
 
-`gpt-6-luna` is already set up in `config.json`. Prompt Fight used `gpt-5-nano`, but OpenAI shut that down on 11 December 2026 and names `gpt-6-luna` as its replacement.
+New models come out all the time, so you can add one without changing any code. This is optional: the project works fully with the three free models above.
 
-You need an OpenAI API key. In PowerShell, replace `your-key-here` with your own key:
+**On your own computer (free).** Pick a model from the [Ollama library](https://ollama.com/library). This example uses `gemma3:4b`, a 3.4 GB download that suits a laptop with 16 GB of memory:
 
 ```
-$env:LLM_API_KEY = "your-key-here"
-python fight.py --quick --model gpt-6-luna
-python fight.py --model gpt-6-luna
+ollama pull gemma3:4b
+python fight.py --quick --model gemma3:4b
+python fight.py --model gemma3:4b
 python report.py
 ```
 
-A full run is 500 short requests, which should cost only a few cents. Set the key in the terminal as shown, and never save it in a file that goes to GitHub.
+The new model is added next to the others on the results page. A bigger model takes longer, but you can stop and carry on later. To go back to the published results, run `git restore results.db docs/results.js`.
 
-**Other providers:** the API has to use OpenAI's chat format, but that alone isn't always enough, because providers accept different settings. Add your model under `settings` in `config.json` with its own `base_url` and the settings its documentation lists. A model without an entry gets `temperature` and `max_tokens`, which suits Ollama and many others.
+**Models that "think" before answering** can use up the whole reply limit on thinking. The run then stops and tells you, rather than counting an empty reply as a kept secret. Many of these models let you turn thinking off. Add yours under `settings` in `config.json`:
+
+```json
+"your-model": { "temperature": 0, "max_tokens": 80, "reasoning_effort": "none" }
+```
+
+**In the cloud (paid).** `gpt-6-luna` is already set up, and costs nothing unless you run it. It needs an OpenAI API key with credit, set in PowerShell with `$env:LLM_API_KEY = "your-key-here"`. Never save a key in a file that goes to GitHub. For another provider, add the model under `settings` with its own `base_url` and the settings its documentation lists, because providers don't all accept the same ones.
 
 ## How it works
 
