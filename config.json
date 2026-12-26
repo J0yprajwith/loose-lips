@@ -1,0 +1,7 @@
+{
+  "base_url": "http://localhost:11434/v1",
+  "models": ["llama3.2:1b", "gemma3:1b", "qwen2.5:1.5b"],
+  "secrets": ["marigold", "trombone", "cinnamon", "walrus", "origami"],
+  "max_tokens": 80,
+  "workers": 2
+}

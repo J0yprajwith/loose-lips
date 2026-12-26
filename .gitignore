@@ -1,0 +1,4 @@
+__pycache__/
+quick.db
+.pytest_cache/
+.venv/

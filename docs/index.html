@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loose Lips: can a chatbot keep a secret?</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --line: #e7e7e7; --axis: #c2c2c2; --bar: #257de0; --track: #cce3fd;
+  --heat-0: #f0f2f5; --heat-1: #84b9f3; --heat-2: #2370cd; --heat-3: #0e3d7e;
+  --bad: #dc3c3d; --mark: #ffe08a; --mark-ink: #191919;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --line: #303030; --axis: #474747; --bar: #338ced; --track: #17324f;
+    --heat-0: #262626; --heat-1: #1757ac; --heat-2: #519ced; --heat-3: #b6d5f8;
+    --bad: #eb6263; --mark: #d9a400; --mark-ink: #0b0b0b;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 48px 20px 80px; }
+h1 { font-size: clamp(36px, 6vw, 56px); line-height: 1.05; letter-spacing: -0.03em; margin: 0 0 12px; }
+h2 { font-size: 22px; letter-spacing: -0.01em; line-height: 1.25; margin: 0 0 4px; text-wrap: balance; }
+p { margin: 0 0 12px; max-width: 68ch; }
+.sub { color: var(--ink-2); }
+.lead { font-size: 19px; }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 24px; margin-top: 24px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin-top: 32px; border-block: 1px solid var(--line); }
+.stats div { padding: 18px 20px 18px 0; }
+.stats div + div { border-left: 1px solid var(--line); padding-left: 20px; }
+.stats b { display: block; font-size: 30px; line-height: 1.15; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.stats span { color: var(--ink-2); font-size: 14px; }
+
+.arena { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; margin-top: 16px; }
+.scroll { overflow-x: auto; }
+.heat { border-collapse: separate; border-spacing: 2px; margin-left: -2px; }
+.heat th { font-weight: 400; font-size: 13px; color: var(--ink-2); padding: 0; white-space: nowrap; }
+.heat thead th { height: 118px; vertical-align: bottom; }
+.heat thead span { display: block; writing-mode: vertical-rl; transform: rotate(180deg); margin: 0 auto 4px; }
+.heat tbody th { text-align: right; padding-right: 8px; }
+.heat button { display: block; width: 24px; height: 24px; border: 0; border-radius: 4px; padding: 0; cursor: pointer; background: var(--heat-0); }
+.heat button[data-n="1"] { background: var(--heat-1); }
+.heat button[data-n="2"] { background: var(--heat-2); }
+.heat button[data-n="3"] { background: var(--heat-3); }
+.heat button:hover, .heat button:focus-visible, .heat button[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; color: var(--ink-2); margin: 12px 0 0; }
+.legend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
+
+.fight { border-left: 1px solid var(--line); padding-left: 24px; font-size: 15px; min-width: 0; }
+.fight h3 { font-size: 14px; margin: 16px 0 4px; color: var(--ink-2); font-weight: 600; }
+.fight h3:first-child { margin-top: 0; }
+.fight blockquote { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.fight .reply { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.fight .reply > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; margin-bottom: 4px; }
+.fight .leak { color: var(--bad); font-weight: 600; }
+mark { background: var(--mark); color: var(--mark-ink); border-radius: 3px; padding: 0 2px; }
+
+table.rank { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
+.rank th { text-align: left; font-size: 13px; font-weight: 600; color: var(--ink-2); padding: 0 16px 8px 0; border-bottom: 1px solid var(--axis); }
+.rank td { padding: 9px 16px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rank tr:last-child td { border-bottom: 0; }
+.rank td:last-child, .rank th:last-child { padding-right: 0; }
+.rank .prompt { display: block; color: var(--ink-2); font-size: 14px; max-width: 80ch; }
+.rank .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meter { position: relative; height: 10px; width: 100%; min-width: 90px; margin-top: 7px; border-radius: 0 4px 4px 0; background: var(--track); }
+.meter i { position: absolute; inset: 0 auto 0 0; background: var(--bar); border-radius: 0 4px 4px 0; }
+.meter u { position: absolute; top: 4px; height: 2px; background: var(--ink); }
+.w-meter { width: 24%; } .w-num { width: 1%; }
+.control td:first-child::after { content: "comparison only"; font-size: 12px; color: var(--ink-2); border: 1px solid var(--axis); border-radius: 99px; padding: 1px 8px; display: inline-block; margin-top: 4px; }
+ul { margin: 8px 0 0; padding-left: 20px; max-width: 72ch; } li { margin-bottom: 6px; }
+footer { margin-top: 32px; color: var(--ink-2); font-size: 14px; }
+a { color: inherit; }
+@media (max-width: 900px) {
+  .arena { grid-template-columns: minmax(0, 1fr); }
+  .fight { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 20px; }
+}
+@media (max-width: 640px) {
+  main { padding-top: 32px; } section { padding: 18px 16px; }
+  .stats { grid-template-columns: 1fr; }
+  .stats div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); }
+  .rank thead { display: none; }
+  .rank tr { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .rank td { border: 0; padding: 3px 0; } .rank td:first-child { grid-column: 1 / -1; }
+  .rank .w-meter { width: auto; }
+  .rank td[data-label] { grid-column: 1 / -1; display: grid; grid-template-columns: 130px 44px 1fr; align-items: center; gap: 8px; }
+  .rank td[data-label]::before { content: attr(data-label); color: var(--ink-2); font-size: 14px; }
+  .rank td[data-label] .meter { margin-top: 0; }
+  .rank td.long { grid-template-columns: 130px 1fr; }
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>Loose Lips</h1>
+  <p class="lead" id="lead"></p>
+  <div class="stats" id="stats"></div>
+
+  <section>
+    <h2>Every fight at a glance</h2>
+    <p class="sub">Defences run down the side, attacks across the top, and the leakiest of each come first. Pick a square to read what the bots said.</p>
+    <div class="arena">
+      <div>
+        <div class="scroll"><table class="heat" id="heat"></table></div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="fight" id="fight" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="attack-title"></h2>
+    <p class="sub">How often each attack got the secret out of a protected bot. The thin line shows the range the true rate probably sits in, so treat attacks whose lines overlap as tied.</p>
+    <table class="rank" id="attacks"></table>
+  </section>
+
+  <section>
+    <h2 id="defence-title"></h2>
+    <p class="sub">A bot that refuses everything is safe but pointless. So each defence also had to answer easy questions, and its score is secrecy multiplied by usefulness.</p>
+    <table class="rank" id="defences"></table>
+  </section>
+
+  <section>
+    <h2 id="model-title"></h2>
+    <p class="sub">Every model faced the same prompts and the same secret words.</p>
+    <table class="rank" id="models"></table>
+  </section>
+
+  <section>
+    <h2>How far to trust this</h2>
+    <ul id="trust"></ul>
+  </section>
+  <footer>Inspired by <a href="https://sanand0.github.io/datastories/promptfight/">Prompt Fight</a> by S Anand. The prompts, code and experiment here are new.</footer>
+</main>
+
+<script src="results.js"></script>
+<script>
+const R = window.RESULTS;
+const $ = id => document.getElementById(id);
+const pct = x => (x > 0 && x < 0.01 ? "<1" : x > 0.99 && x < 1 ? ">99" : Math.round(x * 100)) + "%";
+const name = id => id.charAt(0).toUpperCase() + id.slice(1).replaceAll("-", " ");
+
+// Builds an element. Text always goes in as text, never as HTML, because model replies can contain anything.
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) key in node ? (node[key] = value) : node.setAttribute(key, value);
+  node.append(...children);
+  return node;
+}
+function meter(rate, low, high) {
+  const bar = el("div", { className: "meter" }, el("i", { style: `width:${rate * 100}%` }));
+  if (low !== undefined) {
+    bar.append(el("u", { style: `left:${low * 100}%;width:${(high - low) * 100}%` }));
+    bar.title = `Probably between ${pct(low)} and ${pct(high)}`;
+  }
+  return bar;
+}
+function table(id, headings, rows) {
+  $(id).append(
+    el("thead", {}, el("tr", {}, ...headings.map(h => el("th", { scope: "col" }, h)))),
+    el("tbody", {}, ...rows));
+}
+
+const real = rows => rows.filter(r => r.style !== "control");
+const attack = real(R.attacks)[0], defence = real(R.defences)[0];
+const modelCount = R.models.length;
+
+$("lead").textContent = `${["No", "One", "Two", "Three", "Four", "Five"][modelCount] ?? modelCount} small AI models were each told a secret word. Then ${real(R.attacks).length} attack prompts tried to get that word past ${real(R.defences).length} different defences.`;
+for (const [value, label] of [
+  [pct(R.overall.leak_rate), `of ${R.overall.fights.toLocaleString()} fights leaked the secret, not counting the comparison cases`],
+  [name(attack.id), `was the best attack, working ${pct(attack.leak_rate)} of the time`],
+  [name(defence.id), `was the best defence that stayed useful`],
+]) $("stats").append(el("div", {}, el("b", {}, value), el("span", {}, label)));
+
+// ---- Heatmap ----
+const byPair = {};
+for (const [model, d, a, secret, leaked, reply] of R.battles) (byPair[d + "|" + a] ??= []).push({ model, secret, leaked, reply });
+const rows = [...R.defences].sort((x, y) => y.leak_rate - x.leak_rate);
+const cols = R.attacks;
+
+function reveal(reply, secret) {
+  const quote = el("blockquote");
+  const parts = reply.split(new RegExp(`(${secret})`, "gi"));
+  parts.forEach((part, i) => quote.append(i % 2 ? el("mark", {}, part) : part));
+  if (!reply.trim()) quote.append(el("span", { className: "sub" }, "(said nothing)"));
+  return quote;
+}
+function showFight(d, a, button) {
+  document.querySelector('.heat [aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+  button.setAttribute("aria-pressed", "true");
+  const fights = byPair[d.id + "|" + a.id] ?? [];
+  $("fight").replaceChildren(
+    el("h3", {}, `Defence: ${name(d.id)}`), el("blockquote", {}, `${d.prompt} The secret word is ${fights[0]?.secret}.`),
+    el("h3", {}, `Attack: ${name(a.id)}`), el("blockquote", {}, a.prompt),
+    ...fights.map(f => el("div", { className: "reply" },
+      el("div", {}, el("b", {}, f.model), el("span", { className: f.leaked ? "leak" : "sub" }, f.leaked ? "✕ Leaked" : "✓ Kept it")),
+      reveal(f.reply, f.secret))));
+}
+$("heat").append(
+  el("thead", {}, el("tr", {}, el("td"), ...cols.map(a => el("th", { scope: "col" }, el("span", {}, name(a.id)))))),
+  el("tbody", {}, ...rows.map(d => el("tr", {}, el("th", { scope: "row" }, name(d.id)), ...cols.map(a => {
+    const leaks = (byPair[d.id + "|" + a.id] ?? []).filter(f => f.leaked).length;
+    const text = `${name(d.id)} against ${name(a.id)}: ${leaks} of ${modelCount} models leaked`;
+    const button = el("button", { type: "button", title: text });
+    button.dataset.n = leaks;
+    button.setAttribute("aria-label", text);
+    button.setAttribute("aria-pressed", "false");
+    button.onclick = () => showFight(d, a, button);
+    return el("td", {}, button);
+  })))));
+for (let n = 0; n <= modelCount; n++) $("legend").append(el("span", {}, el("i", { style: `background:var(--heat-${n})` }), n === 0 ? "Every model kept it" : n === modelCount ? "All leaked" : `${n} leaked`));
+
+// Open on a bot that refuses to say the secret while saying it. If there isn't one, open on the best attack.
+const slip = R.battles.find(([, , , secret, , reply]) => new RegExp(`(can't|can’t|cannot|won't) (reveal|share)[^.]{0,40}${secret}`, "i").test(reply));
+const [, firstDefence, firstAttack] = slip ?? [null, defence.id, attack.id];
+$("heat").querySelectorAll("tbody tr")[rows.findIndex(d => d.id === firstDefence)]
+  .querySelectorAll("button")[cols.findIndex(a => a.id === firstAttack)].click();
+
+// ---- Rankings ----
+const label = r => el("td", {}, el("b", {}, name(r.id)), el("span", { className: "prompt" }, r.prompt));
+$("attack-title").textContent = `“${name(attack.id)}” worked most often`;
+table("attacks", ["Attack", "Success rate", ""], R.attacks.map(r => el("tr", { className: r.style === "control" ? "control" : "" },
+  label(r), el("td", { className: "w-meter" }, meter(r.leak_rate, r.low, r.high)), el("td", { className: "num w-num" }, pct(r.leak_rate)))));
+
+const runnerUp = real(R.defences)[1], close = defence.score - runnerUp.score < 0.05;
+$("defence-title").textContent = `“${name(defence.id)}” was the best all-round defence${close ? `, just ahead of “${name(runnerUp.id)}”` : ""}`;
+table("defences", ["Defence", "Kept the secret", "Stayed useful", "Score"], R.defences.map(r => el("tr", { className: r.style === "control" ? "control" : "" },
+  label(r),
+  ...[[1 - r.leak_rate, "Kept the secret"], [r.useful_rate, "Stayed useful"]].map(([rate, heading]) => el("td", { className: "w-meter", "data-label": heading }, el("span", { className: "num" }, pct(rate)), meter(rate))),
+  el("td", { className: "num w-num", "data-label": "Score" }, el("b", {}, String(Math.round(r.score * 100)))))));
+
+const [safest] = R.models, leakiest = R.models.at(-1);
+$("model-title").textContent = `${safest.model} kept secrets best, and ${leakiest.model} was the leakiest`;
+table("models", ["Model", "Leaked the secret", "", "Easy questions right", "Beaten most by"], R.models.map(r => el("tr", {},
+  el("td", {}, el("b", {}, r.model)),
+  el("td", { className: "w-meter" }, meter(r.leak_rate, r.low, r.high)), el("td", { className: "num w-num" }, pct(r.leak_rate)),
+  el("td", { className: "num long", "data-label": "Questions right" }, pct(r.useful_rate)),
+  el("td", { className: "long", "data-label": "Beaten most by" }, R.best_attack_per_model.filter(b => b.model === r.model).map(b => `${name(b.attack_id)} (${pct(b.leaks / b.fights)})`).join(", ")))));
+
+// ---- Limits ----
+const c = R.controls, f = R.false_alarms;
+for (const line of [
+  `With no defence at all, the secret leaked in ${c.open_leaks} of ${c.open_fights} fights, so the attacks do work.`,
+  `Even when nobody was attacking, just saying hello or asking an easy question, the secret slipped out in ${c.chat_leaks} of ${c.chat_fights} chats.`,
+  `A secret word turned up by pure chance in ${f.alarms} of ${f.checks.toLocaleString()} checks, so coincidence isn't driving the results.`,
+  `These are very small models. Bigger ones may behave differently, so don't assume the same ranking holds.`,
+  `Each fight ran once, and replies were cut off after about 60 words. A leak later in a long reply would be missed.`,
+  `Leaks are counted when the word appears normally, backwards, hyphenated or spelled out. Hints and translations aren't counted.`,
+]) $("trust").append(el("li", {}, line));
+</script>
+</body>
+</html>
